@@ -3,21 +3,19 @@
 A simple, single-purpose website that helps you find a nearby liquor store
 and walk to it.
 
-Open the site, share your current location (or search an area), and it finds
-up to five liquor stores near you, shows whether each one is open or closed
-when that information is available, and gives you walking directions to the
-one you pick. The whole interface is built around a single compass as its
-central navigation element.
+Open the site, share your current location (or search an area), and it lists
+up to five liquor stores near you with open/closed status where available.
+Tap a store and a live compass appears: hold your phone and walk, and the
+needle keeps pointing at the store as your GPS position and heading update,
+like a pocket GPS arrow.
 
 ![feeling-happy demo](docs/demo.svg)
 
-*Short animated demo of the flow (sample data, Bandra West, Mumbai):
-search an area, see up to five stores on the compass, pick one, and get
-walking directions. A screen recording of the real app was captured during
-development — manual area search for Bandra West, real OpenStreetMap store
-names captured earlier with sample open/closed statuses because the public
-Overpass instances were overloaded during recording; geocoding and walking
-routes in that recording are live.*
+*Short animated demo of the flow (sample data, Bandra West, Mumbai): a list
+of five stores, tap one, then follow the live compass as you walk. A screen
+recording of the real app with simulated GPS movement and heading was also
+captured during development and shared with the owner; the store names and
+statuses in it are sample data.*
 
 ## How it works
 
@@ -25,19 +23,26 @@ routes in that recording are live.*
    browser permission prompt appears. If you decline, you can search an
    area by name instead. Your location is used for the lookup only: it is
    not stored, and the backend never logs coordinates.
-2. **Nearby stores** — up to five liquor stores within 2 km (widened once
+2. **Store list** — up to five liquor stores within 2 km (widened once
    to 5 km if none are found, and the site says so), open stores first,
-   then nearest. Open/closed status comes from OpenStreetMap
-   `opening_hours`; when the data doesn't say, the site labels it
-   **"Hours unknown"** rather than guessing.
-3. **Compass** — numbered markers sit on the compass at each store's
-   bearing; the needle points at the selected store. Tap a marker or use
-   the list below (full keyboard/screen-reader equivalent). On phones, the
-   optional live compass uses device orientation so the needle follows the
-   way you're facing; without it, north is up.
-4. **Walking directions** — distance, estimated walking time, and
-   turn-by-turn steps for the selected store, plus a link to open the
-   route in OpenStreetMap.
+   then nearest, each with distance, address, and open/closed status from
+   OpenStreetMap `opening_hours`. When the data doesn't say, the site
+   labels it **"Hours unknown"** rather than guessing.
+3. **Live compass** — tap a store and a dedicated compass screen opens.
+   Live GPS (`watchPosition`) and the phone's compass heading update the
+   needle, remaining distance, and a plain cue ("Straight ahead",
+   "Turn left", "Behind you") as you walk, with an arrival state when you
+   get within about 25 m. The big distance is straight-line remaining;
+   the walking route distance below follows streets. Without heading
+   data the dial is north-up and labelled as such; without GPS
+   permission it shows the direction from the searched area and offers
+   to enable live GPS. The screen stays awake while navigating where
+   the browser supports it. Live GPS and compass heading need HTTPS on
+   phones.
+4. **Walking directions** — on the compass screen, below the compass:
+   route distance, estimated walking time, turn-by-turn steps, and a
+   link to open the route in OpenStreetMap. The route refreshes if you
+   walk well away from where it started.
 
 ## Run it locally
 
@@ -82,12 +87,13 @@ be HTTPS because browsers only allow geolocation in secure contexts.
 
 ```text
 frontend/   Vite + TypeScript (vanilla, no framework), mobile-first,
-            dark late-night friendly, accessible list equivalent
+            dark late-night friendly, list first then live GPS compass
 backend/    Plain Node HTTP server, zero runtime dependencies
             GET /api/stores   nearby stores (radius widening, ranking)
             GET /api/route    walking directions
             GET /api/geocode  manual area search
-shared/     Geo math + conservative OSM opening-hours parser
+shared/     Geo + navigation math (relative bearing, cues, arrival),
+            conservative OSM opening-hours parser
 test/       Node's built-in test runner, mocked provider
 nginx/      SPA fallback, /api proxy, Permissions-Policy: geolocation=(self)
 ```
@@ -116,9 +122,10 @@ available under the ODbL.
 
 ## Status
 
-MVP built December 2026 with reversible working defaults (OpenStreetMap
-provider, compass as live needle + selector, manual area search fallback,
-2 km radius, open-first sorting). Still open: hosting target (same EC2 as
+MVP built December 2026. The list-first flow with a live GPS compass for
+the chosen store is the owner's confirmed design; other choices are
+reversible working defaults (OpenStreetMap provider, manual area search
+fallback, 2 km radius, open-first sorting). Still open: hosting target (same EC2 as
 Ohmegle or separate), domain/TLS, and whether to stay on OpenStreetMap
 long-term or move to Google Places. A CI workflow (tests + build) is
 prepared but not yet in the repository — pushing workflow files needs the

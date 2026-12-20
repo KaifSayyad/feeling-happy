@@ -1,5 +1,13 @@
 import "./style.css";
-import { cardinalDirection, formatDistance } from "../../shared/geo.js";
+import { bearingDegrees, cardinalDirection, distanceMeters, formatDistance } from "../../shared/geo.js";
+import {
+  arrivalState,
+  directionCue,
+  isPoorAccuracy,
+  normalizeDegrees,
+  relativeBearing,
+  smoothAngle,
+} from "../../shared/nav.js";
 import {
   ApiError,
   fetchPlaces,
@@ -16,25 +24,48 @@ interface LatLng {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+const introEl = $<HTMLElement>("intro");
 const statusEl = $<HTMLParagraphElement>("status");
 const resultsEl = $<HTMLElement>("results");
-const dialEl = $<HTMLDivElement>("dial");
-const needleEl = $<HTMLDivElement>("needle");
-const markersEl = $<HTMLDivElement>("markers");
-const compassNoteEl = $<HTMLParagraphElement>("compass-note");
-const enableCompassBtn = $<HTMLButtonElement>("enable-compass");
+const storesHeadingEl = $<HTMLHeadingElement>("stores-heading");
 const storesNoteEl = $<HTMLParagraphElement>("stores-note");
 const storeListEl = $<HTMLOListElement>("store-list");
-const directionsEl = $<HTMLElement>("directions");
+const areaResultsEl = $<HTMLUListElement>("area-results");
+
+const navEl = $<HTMLElement>("nav");
+const navHeadingEl = $<HTMLHeadingElement>("nav-heading");
+const navStoreMetaEl = $<HTMLParagraphElement>("nav-store-meta");
+const dialEl = $<HTMLDivElement>("dial");
+const needleEl = $<HTMLDivElement>("needle");
+const navCueEl = $<HTMLParagraphElement>("nav-cue");
+const navDistanceEl = $<HTMLParagraphElement>("nav-distance");
+const navNoteEl = $<HTMLParagraphElement>("nav-note");
+const navLiveEl = $<HTMLParagraphElement>("nav-live");
+const enableLocationBtn = $<HTMLButtonElement>("enable-location");
 const directionsSummaryEl = $<HTMLParagraphElement>("directions-summary");
 const directionsStepsEl = $<HTMLOListElement>("directions-steps");
 const directionsLinkEl = $<HTMLAnchorElement>("directions-link");
-const areaResultsEl = $<HTMLUListElement>("area-results");
 
-let origin: LatLng | null = null;
+// --- Search state -----------------------------------------------------------
+let origin: LatLng | null = null; // point the store list was searched from
+let originIsGps = false; // true when origin came from the device's location
 let stores: Store[] = [];
-let selectedId: string | null = null;
+
+// --- Live-compass state -------------------------------------------------------
+let navStore: Store | null = null;
+let livePos: LatLng | null = null; // latest watchPosition fix
+let liveAccuracy: number | null = null; // metres
 let heading: number | null = null; // degrees clockwise from north, if known
+let displayedNeedle = 0; // smoothed needle angle (unwrapped, may exceed 360)
+let displayedDial = 0; // smoothed dial angle
+let watchId: number | null = null;
+let orientationListening = false;
+let wakeLock: { release: () => Promise<void> } | null = null;
+let routeOrigin: LatLng | null = null; // where the current route was fetched from
+let routeFetchedAt = 0;
+let routeInFlight = false;
+let lastAnnounced = "";
+let lastAnnouncedAt = 0;
 
 function setStatus(message: string): void {
   statusEl.textContent = message;
@@ -51,43 +82,15 @@ function statusLabel(store: Store): string {
   return "Hours unknown";
 }
 
-function selectedStore(): Store | undefined {
-  return stores.find((s) => s.id === selectedId);
+function showScreen(screen: "intro" | "results" | "nav"): void {
+  introEl.hidden = screen !== "intro";
+  resultsEl.hidden = screen !== "results";
+  navEl.hidden = screen !== "nav";
+  if (screen !== "intro") setStatus("");
+  window.scrollTo({ top: 0 });
 }
 
-/** Re-aim dial, needle, and markers for the current heading/selection. */
-function aimCompass(): void {
-  const h = heading ?? 0;
-  dialEl.style.transform = `rotate(${-h}deg)`;
-  const selected = selectedStore();
-  needleEl.style.transform = `rotate(${(selected?.bearingDegrees ?? 0) - h}deg)`;
-  needleEl.style.opacity = selected ? "1" : "0.25";
-  markersEl.querySelectorAll<HTMLButtonElement>(".marker").forEach((marker) => {
-    const bearing = Number(marker.dataset.bearing ?? 0);
-    const angle = bearing - h;
-    marker.style.transform =
-      `translate(-50%, -50%) rotate(${angle}deg) translateY(calc(var(--marker-radius) * -1)) rotate(${-angle}deg)`;
-  });
-}
-
-function renderMarkers(): void {
-  markersEl.replaceChildren(
-    ...stores.map((store, index) => {
-      const marker = document.createElement("button");
-      marker.type = "button";
-      marker.className = "marker" + (store.id === selectedId ? " selected" : "");
-      marker.dataset.bearing = String(store.bearingDegrees);
-      marker.textContent = String(index + 1);
-      marker.setAttribute(
-        "aria-label",
-        `Select ${store.name}, ${formatDistance(store.distanceMeters)} ${cardinalDirection(store.bearingDegrees)}, ${statusLabel(store)}`,
-      );
-      marker.setAttribute("aria-pressed", String(store.id === selectedId));
-      marker.addEventListener("click", () => void selectStore(store.id));
-      return marker;
-    }),
-  );
-}
+// --- Screen 2: the store list -------------------------------------------------
 
 function renderStoreList(): void {
   storeListEl.replaceChildren(
@@ -95,25 +98,35 @@ function renderStoreList(): void {
       const item = document.createElement("li");
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "store-card" + (store.id === selectedId ? " selected" : "");
-      card.setAttribute("aria-pressed", String(store.id === selectedId));
+      card.className = "store-card";
+      card.setAttribute(
+        "aria-label",
+        `${store.name}, ${formatDistance(store.distanceMeters)} away, ${statusLabel(store)}. ` +
+          "Tap to open the live compass.",
+      );
 
+      const main = document.createElement("span");
+      main.className = "store-main";
       const title = document.createElement("span");
       title.className = "store-title";
       title.textContent = `${index + 1}. ${store.name}`;
-
       const meta = document.createElement("span");
       meta.className = "store-meta";
       meta.textContent =
         `${formatDistance(store.distanceMeters)} · ${cardinalDirection(store.bearingDegrees)}` +
         (store.address ? ` · ${store.address}` : "");
-
       const pill = document.createElement("span");
       pill.className = `pill pill-${store.status.state}`;
       pill.textContent = statusLabel(store);
+      main.append(title, meta, pill);
 
-      card.append(title, meta, pill);
-      card.addEventListener("click", () => void selectStore(store.id));
+      const chevron = document.createElement("span");
+      chevron.className = "store-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      chevron.textContent = "›";
+
+      card.append(main, chevron);
+      card.addEventListener("click", () => openNav(store));
       item.append(card);
 
       if (store.url) {
@@ -130,56 +143,16 @@ function renderStoreList(): void {
   );
 }
 
-async function selectStore(id: string): Promise<void> {
-  selectedId = id;
-  renderMarkers();
-  renderStoreList();
-  aimCompass();
-  const store = selectedStore();
-  if (!store || !origin) return;
-
-  directionsEl.hidden = false;
-  directionsSummaryEl.textContent = `Walking to ${store.name}…`;
-  directionsStepsEl.replaceChildren();
-  directionsLinkEl.href =
-    "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=" +
-    `${origin.lat},${origin.lng};${store.lat},${store.lng}`;
-
-  try {
-    const route = await fetchRoute(origin, store);
-    if (selectedId !== id) return; // user picked another store meanwhile
-    const minutes = Math.max(1, Math.round(route.durationSeconds / 60));
-    directionsSummaryEl.textContent =
-      `${formatDistance(route.distanceMeters)} · about ${minutes} min walk to ${store.name}.`;
-    directionsStepsEl.replaceChildren(
-      ...route.steps.map((step) => {
-        const li = document.createElement("li");
-        li.textContent =
-          step.distanceMeters > 0
-            ? `${step.instruction} (${formatDistance(step.distanceMeters)})`
-            : step.instruction;
-        return li;
-      }),
-    );
-  } catch (err) {
-    if (selectedId !== id) return;
-    directionsSummaryEl.textContent =
-      err instanceof ApiError
-        ? `${err.message} You can still open the route in OpenStreetMap below.`
-        : "Directions are unavailable right now. You can still open the route in OpenStreetMap below.";
-  }
-}
-
-async function searchFrom(point: LatLng, label: string): Promise<void> {
+async function searchFrom(point: LatLng, label: string, isGps: boolean): Promise<void> {
   origin = point;
+  originIsGps = isGps;
   setStatus(`Looking for liquor stores near ${label}…`);
-  resultsEl.hidden = true;
   try {
     const result = await fetchStores(point.lat, point.lng);
     stores = result.stores;
-    selectedId = stores[0]?.id ?? null;
 
     if (stores.length === 0) {
+      showScreen("intro");
       setStatus(
         `No liquor stores found within ${formatDistance(result.radiusMeters)} of ${label}. ` +
           "OpenStreetMap coverage can be patchy — try searching a nearby area instead.",
@@ -193,13 +166,11 @@ async function searchFrom(point: LatLng, label: string): Promise<void> {
       `${formatDistance(result.radiusMeters)}${result.widened ? " (search widened — nothing closer)" : ""}, ` +
       "open stores first, then nearest." +
       (allClosed ? " All of them appear to be closed right now." : "");
-    setStatus(allClosed ? "All nearby stores appear closed right now." : "");
-    resultsEl.hidden = false;
-    renderMarkers();
     renderStoreList();
-    aimCompass();
-    if (selectedId) await selectStore(selectedId);
+    showScreen("results");
+    storesHeadingEl.focus({ preventScroll: true });
   } catch (err) {
+    showScreen("intro");
     setStatus(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
   }
 }
@@ -215,6 +186,7 @@ function useMyLocation(): void {
       void searchFrom(
         { lat: position.coords.latitude, lng: position.coords.longitude },
         "you",
+        true,
       );
     },
     (error) => {
@@ -238,7 +210,7 @@ async function searchArea(query: string): Promise<void> {
       return;
     }
     if (places.length === 1 && places[0]) {
-      await searchFrom(places[0], places[0].label);
+      await searchFrom(places[0], places[0].label, false);
       return;
     }
     setStatus("Which area did you mean?");
@@ -250,7 +222,7 @@ async function searchArea(query: string): Promise<void> {
         button.textContent = place.label;
         button.addEventListener("click", () => {
           areaResultsEl.replaceChildren();
-          void searchFrom(place, place.label);
+          void searchFrom(place, place.label, false);
         });
         li.append(button);
         return li;
@@ -261,67 +233,321 @@ async function searchArea(query: string): Promise<void> {
   }
 }
 
-// --- Live compass heading -------------------------------------------------
+// --- Screen 3: live GPS compass ------------------------------------------------
+
 interface OrientationEventWithCompass extends DeviceOrientationEvent {
   webkitCompassHeading?: number;
 }
 
-function onOrientation(event: DeviceOrientationEvent): void {
-  const compassHeading = (event as OrientationEventWithCompass).webkitCompassHeading;
-  if (typeof compassHeading === "number" && Number.isFinite(compassHeading)) {
-    heading = compassHeading;
-  } else if (event.alpha !== null && event.absolute) {
-    heading = (360 - event.alpha) % 360;
-  } else {
-    return; // relative-only orientation can't give a true heading
-  }
-  compassNoteEl.textContent = "Live compass on — the needle points the way to walk.";
-  enableCompassBtn.hidden = true;
-  aimCompass();
+function currentPoint(): LatLng | null {
+  return livePos ?? origin;
 }
 
-async function enableCompass(): Promise<void> {
+function announce(message: string, force = false): void {
+  const now = Date.now();
+  // Throttle screen-reader updates: at most every 10s, and only on change.
+  if (!force && (message === lastAnnounced || now - lastAnnouncedAt < 10_000)) return;
+  lastAnnounced = message;
+  lastAnnouncedAt = now;
+  navLiveEl.textContent = message;
+}
+
+/** Recompute needle, cue, and remaining distance from the latest fix/heading. */
+function updateNav(): void {
+  if (!navStore) return;
+  const point = currentPoint();
+  if (!point) return;
+
+  const bearing = bearingDegrees(point, navStore);
+  const remaining = distanceMeters(point, navStore);
+  const arrival = arrivalState(remaining, livePos ? liveAccuracy : null);
+
+  // Needle points at the store relative to the way the phone faces;
+  // without heading data the dial is north-up and the needle shows the
+  // absolute bearing. Smooth along the shortest arc to avoid jitter.
+  const targetNeedle = heading === null ? bearing : relativeBearing(bearing, heading);
+  displayedNeedle = smoothAngle(displayedNeedle, targetNeedle, 0.35);
+  displayedDial = smoothAngle(displayedDial, heading === null ? 0 : -heading, 0.35);
+  needleEl.style.transform = `rotate(${displayedNeedle}deg)`;
+  dialEl.style.transform = `rotate(${displayedDial}deg)`;
+
+  if (arrival === "arrived") {
+    navCueEl.textContent = "🎉 You’ve arrived";
+    navDistanceEl.textContent = `${navStore.name} should be right here.`;
+    announce(`You’ve arrived at ${navStore.name}.`, true);
+    return;
+  }
+  if (arrival === "very-close") {
+    navCueEl.textContent = "You’re very close";
+    navDistanceEl.textContent =
+      `About ${formatDistance(remaining)} away (straight-line) — GPS accuracy is low, so look around.`;
+    announce(`You’re very close to ${navStore.name}, about ${formatDistance(remaining)} away.`);
+    return;
+  }
+
+  const cue =
+    heading === null
+      ? `Head ${cardinalDirection(bearing)}`
+      : directionCue(relativeBearing(bearing, heading));
+  navCueEl.textContent = cue;
+  navDistanceEl.textContent =
+    `${formatDistance(remaining)} away (straight-line, updates as you walk)`;
+  announce(`${cue}. ${formatDistance(remaining)} to ${navStore.name}.`);
+}
+
+function setNavNote(): void {
+  const notes: string[] = [];
+  if (livePos) {
+    notes.push("Live GPS on — the needle and distance update as you walk.");
+    if (isPoorAccuracy(liveAccuracy)) {
+      notes.push(`GPS accuracy is low (about ±${Math.round(liveAccuracy ?? 0)} m), so the needle may wander.`);
+    }
+  } else if (originIsGps) {
+    notes.push("Waiting for a live GPS fix…");
+  } else {
+    notes.push(
+      "Showing the direction from the area you searched. Enable live GPS and the compass " +
+        "will follow you as you walk.",
+    );
+  }
+  if (heading === null) {
+    notes.push("No compass heading from this device — north is up on the dial.");
+  } else {
+    notes.push("Hold the phone flat, pointing the way you’re walking.");
+  }
+  navNoteEl.textContent = notes.join(" ");
+  enableLocationBtn.hidden = livePos !== null || watchId !== null;
+}
+
+async function loadRoute(from: LatLng): Promise<void> {
+  if (!navStore || routeInFlight) return;
+  const store = navStore;
+  routeInFlight = true;
+  routeOrigin = from;
+  routeFetchedAt = Date.now();
+  directionsLinkEl.href =
+    "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=" +
+    `${from.lat},${from.lng};${store.lat},${store.lng}`;
+  try {
+    const route = await fetchRoute(from, store);
+    if (navStore !== store) return;
+    const minutes = Math.max(1, Math.round(route.durationSeconds / 60));
+    directionsSummaryEl.textContent =
+      `Walking route: ${formatDistance(route.distanceMeters)} · about ${minutes} min to ${store.name}. ` +
+      "The big distance above is straight-line; this route follows streets.";
+    directionsStepsEl.replaceChildren(
+      ...route.steps.map((step) => {
+        const li = document.createElement("li");
+        li.textContent =
+          step.distanceMeters > 0
+            ? `${step.instruction} (${formatDistance(step.distanceMeters)})`
+            : step.instruction;
+        return li;
+      }),
+    );
+  } catch (err) {
+    if (navStore !== store) return;
+    directionsSummaryEl.textContent =
+      err instanceof ApiError
+        ? `${err.message} The compass above still points the way, and you can open the route in OpenStreetMap below.`
+        : "Directions are unavailable right now. The compass above still points the way.";
+    directionsStepsEl.replaceChildren();
+  } finally {
+    routeInFlight = false;
+  }
+}
+
+/** Refresh the walking route if the user has moved well away from its start. */
+function maybeRefreshRoute(): void {
+  if (!livePos || !routeOrigin || routeInFlight) return;
+  const moved = distanceMeters(routeOrigin, livePos);
+  if (moved > 150 && Date.now() - routeFetchedAt > 30_000) {
+    void loadRoute(livePos);
+  }
+}
+
+function startWatch(): void {
+  if (watchId !== null || !("geolocation" in navigator)) {
+    if (!("geolocation" in navigator)) {
+      navNoteEl.textContent =
+        "This browser doesn’t support live GPS, so the compass shows the direction from " +
+        "the area you searched and won’t follow you as you walk.";
+      enableLocationBtn.hidden = true;
+    }
+    return;
+  }
+  watchId = navigator.geolocation.watchPosition(
+    (position) => {
+      livePos = { lat: position.coords.latitude, lng: position.coords.longitude };
+      liveAccuracy = position.coords.accuracy ?? null;
+      updateNav();
+      setNavNote();
+      maybeRefreshRoute();
+    },
+    (error) => {
+      stopWatch();
+      navNoteEl.textContent =
+        error.code === error.PERMISSION_DENIED
+          ? "Live GPS needs location permission. Allow location in your browser settings, then tap “Enable live GPS”. " +
+            "Until then the compass shows the direction from where you searched."
+          : "Live GPS couldn’t get a fix. The compass shows the direction from where you searched — " +
+            "tap “Enable live GPS” to try again.";
+      enableLocationBtn.hidden = false;
+    },
+    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 1_000 },
+  );
+  setNavNote();
+}
+
+function stopWatch(): void {
+  if (watchId !== null && "geolocation" in navigator) {
+    navigator.geolocation.clearWatch(watchId);
+  }
+  watchId = null;
+}
+
+function onOrientation(event: DeviceOrientationEvent): void {
+  const compassHeading = (event as OrientationEventWithCompass).webkitCompassHeading;
+  let next: number | null = null;
+  if (typeof compassHeading === "number" && Number.isFinite(compassHeading)) {
+    next = compassHeading;
+  } else if (event.alpha !== null && event.absolute) {
+    next = (360 - event.alpha) % 360;
+  }
+  if (next === null) return; // relative-only orientation can't give a true heading
+  const first = heading === null;
+  heading = normalizeDegrees(next);
+  if (first) setNavNote();
+  updateNav();
+}
+
+function startOrientation(): void {
+  if (orientationListening) return;
   const ctor = window.DeviceOrientationEvent as
     | (typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> })
     | undefined;
   if (!ctor) {
-    compassNoteEl.textContent = "This device has no compass sensor — north is up on the dial.";
-    enableCompassBtn.hidden = true;
+    setNavNote();
     return;
   }
-  try {
-    // iOS Safari requires a user-gesture permission request.
-    if (typeof ctor.requestPermission === "function") {
-      const permission = await ctor.requestPermission();
-      if (permission !== "granted") {
-        compassNoteEl.textContent =
-          "Compass permission wasn’t granted — north is up on the dial, and the list still works.";
-        enableCompassBtn.hidden = true;
-        return;
-      }
-    }
+  const listen = () => {
+    orientationListening = true;
     window.addEventListener("deviceorientationabsolute", onOrientation);
     window.addEventListener("deviceorientation", onOrientation);
-    compassNoteEl.textContent = "Listening for compass heading… move the phone a little if nothing changes.";
+  };
+  try {
+    // iOS Safari: requestPermission must be called from the tap gesture,
+    // so this runs synchronously inside the store-tap handler chain.
+    if (typeof ctor.requestPermission === "function") {
+      void ctor
+        .requestPermission()
+        .then((permission) => {
+          if (permission === "granted") listen();
+          else setNavNote();
+        })
+        .catch(() => setNavNote());
+    } else {
+      listen();
+    }
   } catch {
-    compassNoteEl.textContent = "The live compass couldn’t be started — north is up on the dial.";
-    enableCompassBtn.hidden = true;
+    setNavNote();
   }
 }
 
-if ("DeviceOrientationEvent" in window) {
-  enableCompassBtn.hidden = false;
-  enableCompassBtn.addEventListener("click", () => void enableCompass());
-} else {
-  compassNoteEl.textContent = "This device has no compass sensor — north is up on the dial.";
+function stopOrientation(): void {
+  if (!orientationListening) return;
+  orientationListening = false;
+  window.removeEventListener("deviceorientationabsolute", onOrientation);
+  window.removeEventListener("deviceorientation", onOrientation);
 }
 
+async function acquireWakeLock(): Promise<void> {
+  try {
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
+    wakeLock = (await nav.wakeLock?.request("screen")) ?? null;
+  } catch {
+    wakeLock = null; // best-effort only
+  }
+}
+
+function releaseWakeLock(): void {
+  void wakeLock?.release().catch(() => undefined);
+  wakeLock = null;
+}
+
+function openNav(store: Store): void {
+  navStore = store;
+  livePos = null;
+  liveAccuracy = null;
+  heading = null;
+  lastAnnounced = "";
+  lastAnnouncedAt = 0;
+  routeOrigin = null;
+
+  navHeadingEl.textContent = store.name;
+  navStoreMetaEl.replaceChildren();
+  const pill = document.createElement("span");
+  pill.className = `pill pill-${store.status.state}`;
+  pill.textContent = statusLabel(store);
+  navStoreMetaEl.append(pill);
+  if (store.address) navStoreMetaEl.append(document.createTextNode(` ${store.address}`));
+
+  // Start the needle already aimed from the search point, no swing-in.
+  const point = currentPoint();
+  if (point) displayedNeedle = bearingDegrees(point, store);
+  displayedDial = 0;
+
+  showScreen("nav");
+  navHeadingEl.focus({ preventScroll: true });
+  navCueEl.textContent = "Finding your direction…";
+  directionsSummaryEl.textContent = `Walking to ${store.name}…`;
+  directionsStepsEl.replaceChildren();
+
+  startOrientation(); // inside the tap gesture for iOS permission
+  if (originIsGps) startWatch();
+  void acquireWakeLock();
+  updateNav();
+  setNavNote();
+  if (point) void loadRoute(point);
+  announce(
+    `Live compass to ${store.name}. ${formatDistance(store.distanceMeters)} away.`,
+    true,
+  );
+}
+
+function closeNav(): void {
+  stopWatch();
+  stopOrientation();
+  releaseWakeLock();
+  navStore = null;
+  livePos = null;
+  heading = null;
+  showScreen("results");
+  storesHeadingEl.focus({ preventScroll: true });
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    releaseWakeLock();
+  } else if (navStore) {
+    void acquireWakeLock();
+  }
+});
+
 $<HTMLButtonElement>("locate").addEventListener("click", useMyLocation);
+$<HTMLButtonElement>("search-again").addEventListener("click", () => showScreen("intro"));
+$<HTMLButtonElement>("nav-back").addEventListener("click", closeNav);
+enableLocationBtn.addEventListener("click", () => {
+  startWatch();
+  setNavNote();
+});
 $<HTMLFormElement>("area-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const query = $<HTMLInputElement>("area-input").value.trim();
   if (query.length >= 2) void searchArea(query);
 });
-window.addEventListener("offline", () =>
-  setStatus("You’re offline. Reconnect to search for stores."),
-);
+window.addEventListener("offline", () => {
+  if (!navStore) setStatus("You’re offline. Reconnect to search for stores.");
+});

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b0f1a" />
     <meta
       name="description"
-      content="Find up to five nearby liquor stores, see which are open, and walk to one — guided by a compass."
+      content="Find up to five nearby liquor stores, pick one from the list, and follow a live compass to walk to it."
     />
     <title>feeling-happy — nearby liquor stores, by compass</title>
   </head>
@@ -17,12 +17,13 @@
         <p class="tagline">Nearby liquor stores, by compass. Walking directions only.</p>
       </header>
 
+      <!-- Screen 1: landing / location -->
       <section id="intro" aria-labelledby="intro-heading">
         <h2 id="intro-heading" class="visually-hidden">Find stores near you</h2>
         <p>
-          Share your location and we’ll find up to five liquor stores near you, show which are
-          open, and point the compass at the one you pick. Your location is used for the lookup
-          only — it isn’t stored.
+          Share your location and we’ll list up to five liquor stores near you and which are
+          open. Tap one and a live compass will guide you as you walk. Your location is used
+          for the lookup only — it isn’t stored.
         </p>
         <button id="locate" type="button" class="primary">Use my location</button>
         <form id="area-form">
@@ -44,9 +45,30 @@
 
       <p id="status" role="status" aria-live="polite"></p>
 
-      <section id="results" hidden>
+      <!-- Screen 2: the list of up to five stores -->
+      <section id="results" hidden aria-labelledby="stores-heading">
+        <h2 id="stores-heading" tabindex="-1">Stores near you</h2>
+        <p id="stores-note"></p>
+        <p class="list-hint">Tap a store to open the live compass and walk to it.</p>
+        <ol id="store-list" class="store-list"></ol>
+        <button id="search-again" type="button" class="secondary">Search a different area</button>
+      </section>
+
+      <!-- Screen 3: live GPS compass for the chosen store -->
+      <section id="nav" hidden aria-labelledby="nav-heading">
+        <button id="nav-back" type="button" class="back" aria-label="Back to the store list">
+          ← All stores
+        </button>
+        <h2 id="nav-heading" tabindex="-1"></h2>
+        <p id="nav-store-meta" class="nav-store-meta"></p>
+
         <div class="compass-wrap">
-          <div id="compass" class="compass" role="group" aria-label="Compass showing store directions">
+          <div
+            id="compass"
+            class="compass"
+            role="img"
+            aria-label="Live compass. The needle points toward the store relative to the way you are facing."
+          >
             <div id="dial" class="dial" aria-hidden="true">
               <span class="cardinal n">N</span>
               <span class="cardinal e">E</span>
@@ -54,20 +76,16 @@
               <span class="cardinal w">W</span>
             </div>
             <div id="needle" class="needle" aria-hidden="true"></div>
-            <div id="markers"></div>
             <div class="hub" aria-hidden="true"></div>
           </div>
-          <p id="compass-note" class="compass-note">
-            North is up. Enable the live compass to have the needle follow the way you’re facing.
-          </p>
-          <button id="enable-compass" type="button" hidden>Enable live compass</button>
+          <p id="nav-cue" class="nav-cue">Finding your direction…</p>
+          <p id="nav-distance" class="nav-distance"></p>
+          <p id="nav-note" class="compass-note"></p>
+          <button id="enable-location" type="button" hidden>Enable live GPS</button>
+          <p id="nav-live" class="visually-hidden" role="status" aria-live="polite"></p>
         </div>
 
-        <h2 id="stores-heading">Stores near you</h2>
-        <p id="stores-note"></p>
-        <ol id="store-list" class="store-list"></ol>
-
-        <section id="directions" aria-labelledby="directions-heading" hidden>
+        <section id="directions" aria-labelledby="directions-heading">
           <h2 id="directions-heading">Walking directions</h2>
           <p id="directions-summary"></p>
           <ol id="directions-steps"></ol>

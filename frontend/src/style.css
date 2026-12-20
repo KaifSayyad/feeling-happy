@@ -138,8 +138,7 @@ button:hover {
 }
 
 .compass {
-  --size: min(78vw, 20rem);
-  --marker-radius: calc(var(--size) / 2 - 1.6rem);
+  --size: min(84vw, 22rem);
   position: relative;
   width: var(--size);
   height: var(--size);
@@ -154,7 +153,7 @@ button:hover {
 .dial {
   position: absolute;
   inset: 0;
-  transition: transform 0.15s linear;
+  transition: transform 0.12s linear;
 }
 
 .cardinal {
@@ -175,7 +174,7 @@ button:hover {
   top: 50%;
   width: 0;
   height: 0;
-  transition: transform 0.15s linear;
+  transition: transform 0.12s linear;
 }
 
 .needle::before {
@@ -212,24 +211,6 @@ button:hover {
   transform: translate(-50%, -50%);
 }
 
-.marker {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 2.4rem;
-  height: 2.4rem;
-  padding: 0;
-  border-radius: 50%;
-  font-weight: 700;
-  background: var(--surface-2);
-  transition: transform 0.15s linear, background 0.15s;
-}
-
-.marker.selected {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
-}
 
 .compass-note {
   color: var(--muted);
@@ -255,15 +236,26 @@ button:hover {
 .store-card {
   width: 100%;
   text-align: left;
-  display: grid;
-  gap: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   background: var(--surface);
   padding: 0.9rem 1rem;
+  min-height: 4.5rem;
 }
 
-.store-card.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+.store-main {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.store-chevron {
+  font-size: 1.8rem;
+  line-height: 1;
+  color: var(--accent);
+  flex: none;
 }
 
 .store-title {
@@ -308,4 +300,56 @@ footer {
   font-size: 0.9rem;
   border-top: 1px solid var(--border);
   padding-top: 1rem;
+}
+
+/* --- Live compass screen ----------------------------------------------- */
+.back {
+  margin-top: 0.5rem;
+  background: transparent;
+  border-color: transparent;
+  color: var(--focus);
+  padding: 0.5rem 0.25rem;
+  font-weight: 600;
+}
+
+.secondary {
+  margin-top: 1.25rem;
+  width: 100%;
+}
+
+.list-hint {
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
+
+#nav-heading {
+  margin-top: 0.25rem;
+}
+
+.nav-store-meta {
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.nav-cue {
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-align: center;
+  margin: 0.25rem 0 0;
+}
+
+.nav-distance {
+  font-size: 1.1rem;
+  color: var(--accent);
+  font-weight: 650;
+  text-align: center;
+  margin: 0;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
 }
