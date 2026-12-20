@@ -1,0 +1,18 @@
+{
+  "description": "Find up to five nearby liquor stores and walk to one, guided by a compass.",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "feeling-happy",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "dev": "node backend/src/server.js & BACKEND_PID=$!; trap 'kill $BACKEND_PID' EXIT INT TERM; npm --prefix frontend run dev",
+    "dev:backend": "node backend/src/server.js",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start": "node backend/src/server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

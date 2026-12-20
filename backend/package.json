@@ -1,0 +1,1 @@
+{"engines":{"node":">=20"},"name":"feeling-happy-backend","private":true,"scripts":{"start":"node src/server.js"},"type":"module","version":"0.1.0"}
