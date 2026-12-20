@@ -2,10 +2,9 @@
 # Only nginx is published. No database/Valkey — this app has no state.
 #
 # Local:  docker compose up --build   -> http://localhost:8080
-# EC2:    set HTTP_PORT=80 (and 443 once TLS lands), DOCKERHUB_USERNAME
-#         and IMAGE_TAG in .env; images are then pulled, not built.
-#         See .github/knowledge/ci_cd.md. Deploy workflow not wired yet:
-#         hosting/domain/secrets are still undecided.
+# Production uses docker-compose.prod.yml instead: same EC2 instance as
+# Ohmegle, no published ports, TLS terminated by Ohmegle's nginx at
+# https://happy.ohmegle.in. See DEPLOY.md.
 
 services:
   app:
@@ -34,13 +33,9 @@ services:
     depends_on:
       - app
     ports:
-      # Configurable host port: 8080 locally, 80 on EC2.
-      # TODO: publish 443 once the domain/TLS setup is decided.
+      # Local development only; production publishes no host ports
+      # (docker-compose.prod.yml, behind Ohmegle's nginx).
       - "${HTTP_PORT:-8080}:80"
-    volumes:
-      # Certbot webroot + certificates, mounted read-only (TLS TODO above).
-      - ./certbot/www:/var/www/certbot:ro
-      - ./certbot/conf:/etc/letsencrypt:ro
     networks:
       - feeling-happy-net
 

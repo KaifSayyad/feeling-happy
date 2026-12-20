@@ -1,0 +1,55 @@
+# feeling-happy production stack: runs on the SAME EC2 instance as Ohmegle.
+#
+# Ohmegle's nginx already owns host ports 80/443 and terminates TLS for
+# happy.ohmegle.in (see DEPLOY.md). This stack therefore publishes NO host
+# ports. The feeling-happy nginx container joins Ohmegle's Docker network
+# as "feeling-happy-nginx" so Ohmegle's nginx can proxy to it; the backend
+# stays on the private feeling-happy network only.
+#
+# Images are pulled from DockerHub (built by .github/workflows/deploy.yml);
+# there is no build context on the EC2 host. Required in .env next to this
+# file: DOCKERHUB_USERNAME, IMAGE_TAG. Optional: OHMEGLE_NETWORK.
+#
+# The external network name depends on Ohmegle's Compose project name
+# (its directory, ohmegle-backend). Verify on the host with:
+#   docker network ls
+# and set OHMEGLE_NETWORK in .env if it differs from the default below.
+#
+# Local development uses docker-compose.yml instead (publishes :8080).
+
+services:
+  app:
+    image: ${DOCKERHUB_USERNAME}/feeling-happy-backend:${IMAGE_TAG:-latest}
+    container_name: feeling-happy-app
+    restart: always
+    environment:
+      PORT: "3000"
+      # Provider endpoints are keyless; override to self-host if needed.
+      OVERPASS_URL: ${OVERPASS_URL:-https://overpass-api.de/api/interpreter}
+      OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org}
+      NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
+    expose:
+      - "3000"
+    networks:
+      - feeling-happy-net
+
+  nginx:
+    image: ${DOCKERHUB_USERNAME}/feeling-happy-frontend:${IMAGE_TAG:-latest}
+    # Ohmegle's nginx proxies happy.ohmegle.in to this container name.
+    container_name: feeling-happy-nginx
+    restart: always
+    depends_on:
+      - app
+    # No ports: and no certbot volumes — TLS terminates at Ohmegle's nginx.
+    expose:
+      - "80"
+    networks:
+      - feeling-happy-net
+      - ohmegle-net
+
+networks:
+  feeling-happy-net:
+    driver: bridge
+  ohmegle-net:
+    external:
+      name: ${OHMEGLE_NETWORK:-ohmegle-backend_ohmegle-net}

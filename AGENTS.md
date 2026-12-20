@@ -29,11 +29,14 @@ asks. Small, fast, and obvious beats feature-rich here.
 - MVP built 2026-12-21. Vite + TypeScript frontend (vanilla, no
   framework), plain-Node backend with zero runtime dependencies,
   OpenStreetMap provider (Overpass/OSRM/Nominatim, keyless), Docker
-  Compose + nginx following the Ohmegle pattern. A CI workflow
-  (tests + build) is prepared locally at `.github/workflows/ci.yml` but
-  could not be pushed yet: the GitHub App lacks the workflows
-  permission (tree creation returned 403 with that file included, and
-  succeeded without it). No deploy workflow yet.
+  Compose + nginx following the Ohmegle pattern. CI, deploy, and
+  certificate workflows are prepared in `.github/workflows/` but could
+  not be pushed yet: the GitHub App lacks the workflows permission
+  (tree creation returned 403 with workflow files included, and
+  succeeded without them). Production deployment (same EC2 as Ohmegle,
+  happy.ohmegle.in) is prepared — see `DEPLOY.md` for the sequence and
+  blockers; do not merge the Ohmegle nginx change before the
+  happy.ohmegle.in certificate exists.
 - The generic Python `.gitignore` from the initial commit has been
   replaced with a Node/Vite one.
 - Deployment knowledge was carried over from the owner's Ohmegle project
@@ -51,6 +54,11 @@ asks. Small, fast, and obvious beats feature-rich here.
   device heading), with remaining distance, direction cue, arrival
   state, back-to-list, and walking directions on that screen. Do not
   revert to compass-markers-as-selector.
+- **Hosting** (owner, 2026-12-21): same EC2 instance as Ohmegle at
+  **happy.ohmegle.in**. Ohmegle's nginx owns 80/443, terminates TLS for
+  the subdomain, and proxies to the `feeling-happy-nginx` container
+  over Ohmegle's Docker network; feeling-happy publishes no host ports
+  (`docker-compose.prod.yml`). Sequence and blockers in `DEPLOY.md`.
 
 ## Working defaults taken for the MVP (owner has not confirmed these)
 
@@ -75,13 +83,9 @@ defaults. Treat them as easy to change, not as owner decisions:
 
 ## Decisions still open (ask the owner; do not silently assume)
 
-1. **Hosting target.** Same EC2 instance as Ohmegle or a separate one;
-   which domain; TLS setup (nginx.conf has the TODO); DockerHub image
-   names; deploy workflow + secrets. Production must be HTTPS or
-   geolocation will not work.
-2. **Provider long-term.** Stay on OpenStreetMap (possibly self-hosted
+1. **Provider long-term.** Stay on OpenStreetMap (possibly self-hosted
    endpoints) or move to Google Places (key, billing, restrictions).
-3. **Workflow.** Branch + pull request is what has been used so far;
+2. **Workflow.** Branch + pull request is what has been used so far;
    confirm whether that stays the rule.
 
 Record each decision here (and in `README.md` where user-facing) once the
@@ -130,18 +134,20 @@ owner makes it, and delete it from this list.
   restricted provider-side. See `ci_cd.md`.
 - Frontend runtime config, if needed, follows Ohmegle's pattern: an
   entrypoint-rendered `env.js` from an allow-list of public variables.
-- Deployment follows `.github/knowledge/ci_cd.md`: multi-stage frontend
-  build into an nginx image, separate backend image if there is a
-  backend, Docker Compose on EC2, only nginx published (80/443), private
-  container network, TLS via Let's Encrypt, GitHub Actions build → push
-  to DockerHub → SCP Compose file → SSH deploy. Do not add Valkey or any
-  database without a concrete need.
-- Remember the geolocation header: nginx must send
-  `Permissions-Policy: geolocation=(self)`, not Ohmegle's
-  `geolocation=()`, and the CSP must allow the maps provider.
-- Add a build/test gate in CI and a post-deploy health check; Ohmegle's
-  pipeline has neither and that gap should not be inherited. Tag images
-  with the commit SHA as well as `latest`.
+- Deployment follows `.github/knowledge/ci_cd.md` and `DEPLOY.md`:
+  multi-stage frontend build into an nginx image, separate backend
+  image, Docker Compose on the shared EC2 instance, **no host ports
+  published** (Ohmegle's nginx owns 80/443 and proxies
+  happy.ohmegle.in to `feeling-happy-nginx`), TLS via Let's Encrypt at
+  Ohmegle's nginx, GitHub Actions build → push to DockerHub → SCP prod
+  Compose file → SSH deploy. Do not add Valkey or any database without
+  a concrete need.
+- Remember the geolocation header: both nginx layers must send
+  `Permissions-Policy: geolocation=(self)` for happy.ohmegle.in, never
+  Ohmegle's `geolocation=()`. CSP is set only by the feeling-happy
+  nginx (avoid duplicates at the Ohmegle layer).
+- CI has a build/test gate, deploys health-check before succeeding,
+  and images are tagged with the commit SHA as well as `latest`.
 - Test the states that matter, not just the happy path: permission
   denied, zero results, unknown opening hours, provider failure, and
   compass without orientation data. Mock the provider and geolocation in
@@ -153,12 +159,14 @@ owner makes it, and delete it from this list.
 .
 ├── AGENTS.md                  # this file
 ├── README.md                  # what the site is, how to run it
+├── DEPLOY.md                  # happy.ohmegle.in deploy sequence + blockers
 ├── package.json               # root scripts: dev, test, build, start
 ├── .github/
 │   ├── knowledge/ci_cd.md     # deployment knowledge from Ohmegle
-│   └── workflows/ci.yml       # tests + build gate (prepared; push pending workflows permission)
+│   └── workflows/             # ci.yml, deploy.yml, cert.yml (push pending workflows permission)
 ├── Dockerfile                 # backend image (context: repo root)
-├── docker-compose.yml         # app + nginx, only nginx published
+├── docker-compose.yml         # local dev: app + nginx, nginx on :8080
+├── docker-compose.prod.yml    # EC2: no host ports, behind Ohmegle's nginx
 ├── nginx/nginx.conf           # SPA fallback, /api proxy, geolocation header
 ├── frontend/                  # Vite + TypeScript site (+ its Dockerfile)
 ├── backend/src/               # Node server, store normalisation, providers/

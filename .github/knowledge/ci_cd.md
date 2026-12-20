@@ -277,30 +277,46 @@ feeling-happy does not copy them by accident:
    not part of the container deployment; do not treat it as production
    process management.
 
-## Adaptation checklist for feeling-happy (not yet implemented)
+## Adaptation checklist for feeling-happy
 
-- [ ] Decide the stack and whether a backend container is needed at all
-      (maps key handling is the deciding factor).
-- [ ] If reusing the pattern: root `Dockerfile` for the backend,
-      `frontend/Dockerfile` multi-stage build into `nginx:alpine`,
-      build context = repository root for both images.
-- [ ] Image names, e.g. `<dockerhub-user>/feeling-happy-backend` and
-      `<dockerhub-user>/feeling-happy-frontend`, tagged with commit SHA
-      and `latest`.
-- [ ] `docker-compose.yml` with `app` + `nginx` only (no Valkey), private
-      network, `restart: always`, only nginx publishing 80/443, certbot
-      volumes mounted read-only into nginx.
-- [ ] `nginx/nginx.conf` for the real domain: HTTP→HTTPS redirect, ACME
-      challenge path, TLS, SPA fallback, `/api/` proxy to `app:<port>`
-      (no WebSocket upgrade needed unless the app adds real-time features),
-      `Permissions-Policy: geolocation=(self)`, and a CSP that allows the
-      chosen maps provider.
-- [ ] Decide: same EC2 instance as Ohmegle (then ports/domain routing and
-      the existing stack must be planned) or a separate instance.
-- [ ] GitHub secrets for this repo (DockerHub, EC2 host/key, maps key if
-      server-side, optional Telegram/AWS), generated `.env` on the host,
-      nothing secret committed or baked into images.
-- [ ] Deploy workflow on push to `main` + manual branch/tag workflow,
-      with a test/build gate and a post-deploy health check.
-- [ ] Certbot issuance + renewal that matches the committed Compose file,
-      with one consistent host user/path and `docker compose` v2 syntax.
+Owner decided 2026-12-21: **same EC2 instance as Ohmegle, at
+happy.ohmegle.in**. Ohmegle's nginx keeps 80/443, terminates TLS for the
+subdomain, and proxies to the `feeling-happy-nginx` container over
+Ohmegle's Docker network; feeling-happy publishes no host ports. Full
+sequence in `DEPLOY.md`. Status:
+
+- [x] Stack decided: Vite/TypeScript frontend, plain-Node backend proxy
+      (keyless OpenStreetMap provider for now).
+- [x] Root `Dockerfile` for the backend, `frontend/Dockerfile`
+      multi-stage build into `nginx:alpine`, build context = repo root.
+- [x] Image names `<dockerhub-user>/feeling-happy-backend` and
+      `<dockerhub-user>/feeling-happy-frontend`, tagged commit SHA +
+      `latest` (deploy workflow).
+- [x] `docker-compose.prod.yml`: `app` + `nginx` only (no Valkey),
+      private network, `restart: always`, **no published ports**,
+      nginx also joins Ohmegle's external network as
+      `feeling-happy-nginx`. No certbot volumes here — TLS terminates
+      at Ohmegle's nginx. (`docker-compose.yml` remains for local dev.)
+- [x] feeling-happy `nginx/nginx.conf`: SPA fallback, `/api/` proxy,
+      `Permissions-Policy: geolocation=(self)`, CSP. Domain/TLS/ACME/
+      redirect live in Ohmegle's nginx happy.ohmegle.in server blocks
+      (separate Ohmegle PR; merge only after the cert exists).
+- [x] Same EC2 instance as Ohmegle (ports/domain routing planned as
+      above; external network name configurable via `OHMEGLE_NETWORK`,
+      default `ohmegle-backend_ohmegle-net` — verify with
+      `docker network ls`).
+- [ ] GitHub secrets in this repo: `DOCKERHUB_USERNAME`,
+      `DOCKERHUB_TOKEN`, `EC2_HOST`, `EC2_SSH_KEY` (owner copies from
+      Ohmegle repo; values never committed). Deploy workflow generates
+      the host `.env` (username + image tag only).
+- [x] Deploy workflow on push to `main` + `workflow_dispatch`, with
+      test/build gate and post-deploy health check
+      (`.github/workflows/deploy.yml`; pushing it needs the GitHub
+      App's workflows permission).
+- [ ] Certbot: issuance workflow prepared
+      (`.github/workflows/cert.yml`, webroot via Ohmegle's nginx and
+      certbot directories, `ec2-user` paths, `docker-compose` v1
+      syntax as on that host). Renewal relies on Ohmegle's existing
+      host cron over the same conf directory — **verify it exists**
+      (see DEPLOY.md).
+- [ ] DNS A record `happy.ohmegle.in` → EC2 IP (owner, at Hostinger).

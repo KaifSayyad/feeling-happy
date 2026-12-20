@@ -79,9 +79,20 @@ docker compose up --build
 Compose runs two containers on a private network — `nginx` (built
 frontend, the only published port) and `app` (backend, internal only) —
 following the Ohmegle deployment pattern documented in
-[`.github/knowledge/ci_cd.md`](.github/knowledge/ci_cd.md). TLS is not
-wired yet: the domain/hosting decision is still open, and production must
-be HTTPS because browsers only allow geolocation in secure contexts.
+[`.github/knowledge/ci_cd.md`](.github/knowledge/ci_cd.md).
+
+## Deployment
+
+Production runs at **https://happy.ohmegle.in** on the same EC2 instance
+as Ohmegle: Ohmegle's nginx owns ports 80/443, terminates TLS for the
+subdomain, and proxies to the feeling-happy nginx container over the
+shared Docker network; feeling-happy itself publishes no host ports
+(`docker-compose.prod.yml`). Merging to `main` deploys via GitHub
+Actions (test gate → build/push images to DockerHub → SCP + SSH →
+health check), using the repository secrets `DOCKERHUB_USERNAME`,
+`DOCKERHUB_TOKEN`, `EC2_HOST`, and `EC2_SSH_KEY`. The full sequence —
+DNS, certificate issuance, merge order, verification, rollback — is in
+[`DEPLOY.md`](DEPLOY.md).
 
 ## Architecture
 
@@ -123,14 +134,14 @@ available under the ODbL.
 ## Status
 
 MVP built December 2026. The list-first flow with a live GPS compass for
-the chosen store is the owner's confirmed design; other choices are
+the chosen store is the owner's confirmed design, as is hosting on the
+same EC2 instance as Ohmegle at happy.ohmegle.in; other choices are
 reversible working defaults (OpenStreetMap provider, manual area search
-fallback, 2 km radius, open-first sorting). Still open: hosting target (same EC2 as
-Ohmegle or separate), domain/TLS, and whether to stay on OpenStreetMap
-long-term or move to Google Places. A CI workflow (tests + build) is
-prepared but not yet in the repository — pushing workflow files needs the
-GitHub App's workflows permission. There is no deploy workflow yet.
-Decisions are tracked in
+fallback, 2 km radius, open-first sorting). Still open: whether to stay
+on OpenStreetMap long-term or move to Google Places. CI, deploy, and
+certificate workflows are prepared in `.github/workflows/` — pushing
+workflow files needs the GitHub App's workflows permission (see
+[`DEPLOY.md`](DEPLOY.md)). Decisions are tracked in
 [`AGENTS.md`](AGENTS.md).
 
 ## For coding agents
