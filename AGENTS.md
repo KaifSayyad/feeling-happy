@@ -25,8 +25,11 @@ asks. Small, fast, and obvious beats feature-rich here.
 - MVP built 2026-12-21. Vite + TypeScript frontend (vanilla, no
   framework), plain-Node backend with zero runtime dependencies,
   OpenStreetMap provider (Overpass/OSRM/Nominatim, keyless), Docker
-  Compose + nginx following the Ohmegle pattern, CI workflow running
-  tests + build. No deploy workflow yet.
+  Compose + nginx following the Ohmegle pattern. A CI workflow
+  (tests + build) is prepared locally at `.github/workflows/ci.yml` but
+  could not be pushed yet: the GitHub App lacks the workflows
+  permission (tree creation returned 403 with that file included, and
+  succeeded without it). No deploy workflow yet.
 - The generic Python `.gitignore` from the initial commit has been
   replaced with a Node/Vite one.
 - Deployment knowledge was carried over from the owner's Ohmegle project
@@ -138,7 +141,7 @@ owner makes it, and delete it from this list.
 ├── package.json               # root scripts: dev, test, build, start
 ├── .github/
 │   ├── knowledge/ci_cd.md     # deployment knowledge from Ohmegle
-│   └── workflows/ci.yml       # tests + build gate (no deploy yet)
+│   └── workflows/ci.yml       # tests + build gate (prepared; push pending workflows permission)
 ├── Dockerfile                 # backend image (context: repo root)
 ├── docker-compose.yml         # app + nginx, only nginx published
 ├── nginx/nginx.conf           # SPA fallback, /api proxy, geolocation header

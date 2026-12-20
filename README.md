@@ -120,8 +120,10 @@ MVP built December 2026 with reversible working defaults (OpenStreetMap
 provider, compass as live needle + selector, manual area search fallback,
 2 km radius, open-first sorting). Still open: hosting target (same EC2 as
 Ohmegle or separate), domain/TLS, and whether to stay on OpenStreetMap
-long-term or move to Google Places. There is a CI workflow (tests + build)
-but no deploy workflow yet. Decisions are tracked in
+long-term or move to Google Places. A CI workflow (tests + build) is
+prepared but not yet in the repository — pushing workflow files needs the
+GitHub App's workflows permission. There is no deploy workflow yet.
+Decisions are tracked in
 [`AGENTS.md`](AGENTS.md).
 
 ## For coding agents
