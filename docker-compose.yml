@@ -1,0 +1,49 @@
+# feeling-happy: nginx (frontend) + app (backend) on a private network.
+# Only nginx is published. No database/Valkey — this app has no state.
+#
+# Local:  docker compose up --build   -> http://localhost:8080
+# EC2:    set HTTP_PORT=80 (and 443 once TLS lands), DOCKERHUB_USERNAME
+#         and IMAGE_TAG in .env; images are then pulled, not built.
+#         See .github/knowledge/ci_cd.md. Deploy workflow not wired yet:
+#         hosting/domain/secrets are still undecided.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USERNAME:-local}/feeling-happy-backend:${IMAGE_TAG:-latest}
+    restart: always
+    environment:
+      PORT: "3000"
+      # Provider endpoints are keyless; override to self-host if needed.
+      OVERPASS_URL: ${OVERPASS_URL:-https://overpass-api.de/api/interpreter}
+      OSRM_URL: ${OSRM_URL:-https://router.project-osrm.org}
+      NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
+    expose:
+      - "3000"
+    networks:
+      - feeling-happy-net
+
+  nginx:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: ${DOCKERHUB_USERNAME:-local}/feeling-happy-frontend:${IMAGE_TAG:-latest}
+    restart: always
+    depends_on:
+      - app
+    ports:
+      # Configurable host port: 8080 locally, 80 on EC2.
+      # TODO: publish 443 once the domain/TLS setup is decided.
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      # Certbot webroot + certificates, mounted read-only (TLS TODO above).
+      - ./certbot/www:/var/www/certbot:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+    networks:
+      - feeling-happy-net
+
+networks:
+  feeling-happy-net:
+    driver: bridge

@@ -22,45 +22,56 @@ asks. Small, fast, and obvious beats feature-rich here.
 
 ## Current state
 
-- This repository started as an empty initial commit (`README.md` +
-  a generic Python `.gitignore`, which does not match the eventual stack
-  and should be replaced once the stack is chosen).
-- As of 2026-12-21 the repository contains documentation only:
-  `README.md`, this file, and `.github/knowledge/ci_cd.md`.
-  **No application code, Dockerfile, Compose file, or workflow exists yet.**
+- MVP built 2026-12-21. Vite + TypeScript frontend (vanilla, no
+  framework), plain-Node backend with zero runtime dependencies,
+  OpenStreetMap provider (Overpass/OSRM/Nominatim, keyless), Docker
+  Compose + nginx following the Ohmegle pattern. A CI workflow
+  (tests + build) is prepared locally at `.github/workflows/ci.yml` but
+  could not be pushed yet: the GitHub App lacks the workflows
+  permission (tree creation returned 403 with that file included, and
+  succeeded without it). No deploy workflow yet.
+- The generic Python `.gitignore` from the initial commit has been
+  replaced with a Node/Vite one.
 - Deployment knowledge was carried over from the owner's Ohmegle project
   (Angular frontend served by nginx + Node backend + Valkey on one EC2
   instance via Docker Compose, images on DockerHub, GitHub Actions
   deploys). See `.github/knowledge/ci_cd.md` for the full picture,
   including inconsistencies in Ohmegle that must not be copied.
 
+## Working defaults taken for the MVP (owner has not confirmed these)
+
+The owner said "let's start development" without choosing among the
+options below, so the MVP uses the previously proposed reversible
+defaults. Treat them as easy to change, not as owner decisions:
+
+1. **Provider:** OpenStreetMap behind `backend/src/providers/osm.js`
+   (Overpass `shop=alcohol|wine|beverages` + name matches such as
+   "wine shop"; OSRM foot routing; Nominatim area search). No API keys.
+   Public Overpass instances can be slow/overloaded — the backend tries
+   a mirror, caches briefly in memory (rounded coordinates), and errors
+   honestly. Google Places remains the long-term alternative.
+2. **Stack:** Vite + vanilla TypeScript frontend, small Node backend
+   proxy (`/api/stores`, `/api/route`, `/api/geocode`), nginx + Compose.
+3. **Compass:** both — live needle to the selected store using device
+   orientation when available (iOS permission handled), tap markers or
+   the accessible list to select; north-up when no heading data.
+4. **Location fallback:** manual area search when permission is denied
+   or location is unavailable.
+5. **Search:** up to five stores, 2 km radius widened once to 5 km
+   (and the UI says so), open first then unknown then closed, nearest
+   within each group. Opening hours parsed conservatively — unknown
+   when unparseable, never guessed.
+
 ## Decisions still open (ask the owner; do not silently assume)
 
-1. **Maps/places provider.** Google Places gives the best liquor-store
-   coverage, open-now data, and walking directions, but needs an API key,
-   billing, and key restrictions. OpenStreetMap (Overpass + a routing
-   engine such as OSRM) is free and keyless, but liquor-store coverage
-   and opening-hours data are patchier. This choice decides whether a
-   backend is needed to hold a server-side key.
-2. **Stack.** Reuse Ohmegle's shape (Angular + Node + nginx) for
-   familiarity, or use something lighter for a one-screen site. Either
-   way the container/deployment pattern in `ci_cd.md` applies.
-3. **Compass behaviour.** Is the compass a live needle that points toward
-   the selected store using device orientation + geolocation, a selector
-   for choosing among the five stores, or both? Device-orientation
-   permission (especially iOS Safari) and a non-compass fallback need
-   designing either way.
-4. **Location fallback.** What happens when geolocation is denied,
-   unavailable, or inaccurate — manual area/place search, a default city,
-   or a clear dead-end message?
-5. **Search parameters.** Radius, sorting (nearest by walking distance vs
-   straight-line), whether open stores are prioritised over nearer closed
-   ones, and which search terms count as a liquor store locally
-   (e.g. "liquor store" vs "wine shop" varies by region).
-6. **Hosting target.** Same EC2 instance as Ohmegle or a separate one;
-   which domain; which DockerHub image names.
-7. **Workflow.** Direct commits to `main` or branch + pull request for
-   changes in this repository.
+1. **Hosting target.** Same EC2 instance as Ohmegle or a separate one;
+   which domain; TLS setup (nginx.conf has the TODO); DockerHub image
+   names; deploy workflow + secrets. Production must be HTTPS or
+   geolocation will not work.
+2. **Provider long-term.** Stay on OpenStreetMap (possibly self-hosted
+   endpoints) or move to Google Places (key, billing, restrictions).
+3. **Workflow.** Branch + pull request is what has been used so far;
+   confirm whether that stays the rule.
 
 Record each decision here (and in `README.md` where user-facing) once the
 owner makes it, and delete it from this list.
@@ -121,20 +132,25 @@ owner makes it, and delete it from this list.
   compass without orientation data. Mock the provider and geolocation in
   tests; never call the real provider from CI.
 
-## Repository map (target shape, once code exists)
+## Repository map
 
 ```text
 .
 ├── AGENTS.md                  # this file
-├── README.md                  # what the site is, how to run/deploy it
+├── README.md                  # what the site is, how to run it
+├── package.json               # root scripts: dev, test, build, start
 ├── .github/
 │   ├── knowledge/ci_cd.md     # deployment knowledge from Ohmegle
-│   └── workflows/             # deploy + manual branch deploy (planned)
-├── Dockerfile                 # backend image, if a backend exists
-├── docker-compose.yml         # app + nginx on EC2 (planned)
-├── nginx/nginx.conf           # TLS, SPA fallback, /api proxy (planned)
-└── frontend/                  # the website (planned)
+│   └── workflows/ci.yml       # tests + build gate (prepared; push pending workflows permission)
+├── Dockerfile                 # backend image (context: repo root)
+├── docker-compose.yml         # app + nginx, only nginx published
+├── nginx/nginx.conf           # SPA fallback, /api proxy, geolocation header
+├── frontend/                  # Vite + TypeScript site (+ its Dockerfile)
+├── backend/src/               # Node server, store normalisation, providers/
+├── shared/                    # geo math + opening-hours parser (pure, tested)
+├── test/                      # node --test, mocked provider, no network
+└── docs/                      # demo.svg (animated demo embedded in README)
 ```
 
-Update this map as the real structure lands; do not document files that do
+Update this map as the structure changes; do not document files that do
 not exist as if they do.
