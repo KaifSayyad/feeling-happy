@@ -1,50 +1,81 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="390" height="520" viewBox="0 0 390 520" role="img" aria-label="Animated demo illustration of feeling-happy: a compass needle points to nearby liquor stores">
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="560" viewBox="0 0 390 560" role="img" aria-label="Animated demo of feeling-happy: a list of five stores, tap one, then a live compass needle guides you as you walk">
   <title>feeling-happy demo (illustration with sample data)</title>
-  <rect width="390" height="520" rx="24" fill="#0b0f1a"/>
-  <text x="195" y="52" text-anchor="middle" font-family="system-ui, sans-serif" font-size="30" font-weight="700" fill="#eef1f8">feeling-happy</text>
-  <text x="195" y="80" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#a7b0c4">Nearby liquor stores, by compass</text>
+  <rect width="390" height="560" rx="24" fill="#0b0f1a"/>
+  <text x="195" y="48" text-anchor="middle" font-family="system-ui, sans-serif" font-size="30" font-weight="700" fill="#eef1f8">feeling-happy</text>
+  <text x="195" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#a7b0c4">Pick a store, then follow the live compass</text>
 
-  <!-- Compass -->
-  <circle cx="195" cy="245" r="130" fill="#141b2e" stroke="#2a3654" stroke-width="2"/>
-  <circle cx="195" cy="245" r="104" fill="none" stroke="#f5b84c" stroke-opacity="0.25"/>
-  <text x="195" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" fill="#f5b84c">N</text>
-  <text x="310" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" fill="#a7b0c4">E</text>
-  <text x="195" y="362" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" fill="#a7b0c4">S</text>
-  <text x="80" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" fill="#a7b0c4">W</text>
-
-  <!-- Needle: swings between store 1 (north) and store 2 (north-west) -->
-  <g>
-    <polygon points="195,150 205,245 185,245" fill="#f5b84c"/>
-    <polygon points="195,320 202,245 188,245" fill="#a7b0c4" opacity="0.6"/>
-    <animateTransform attributeName="transform" type="rotate"
-      values="3 195 245; 3 195 245; -26 195 245; -26 195 245; 3 195 245"
-      keyTimes="0; 0.35; 0.5; 0.85; 1" dur="6s" repeatCount="indefinite"/>
+  <!-- Scene 1: the list of five stores -->
+  <g font-family="system-ui, sans-serif">
+    <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.32;0.42;0.92;1" dur="9s" repeatCount="indefinite"/>
+    <text x="32" y="118" font-size="19" font-weight="700" fill="#eef1f8">Stores near you</text>
+    <g font-size="15">
+      <rect x="28" y="134" width="334" height="62" rx="14" fill="#141b2e" stroke="#f5b84c" stroke-width="2"/>
+      <text x="46" y="161" font-weight="650" fill="#eef1f8">1. Jude’s Wines</text>
+      <text x="46" y="183" fill="#a7b0c4">320 m · N · Linking Road</text>
+      <text x="330" y="176" font-size="24" fill="#f5b84c">›</text>
+      <rect x="28" y="208" width="334" height="62" rx="14" fill="#141b2e" stroke="#2a3654"/>
+      <text x="46" y="235" font-weight="650" fill="#eef1f8">2. Bandra Wine Shop</text>
+      <text x="46" y="257" fill="#a7b0c4">620 m · W · Hours unknown</text>
+      <text x="330" y="250" font-size="24" fill="#f5b84c">›</text>
+      <rect x="28" y="282" width="334" height="62" rx="14" fill="#141b2e" stroke="#2a3654"/>
+      <text x="46" y="309" font-weight="650" fill="#eef1f8">3. Pali Hill Liquor Store</text>
+      <text x="46" y="331" fill="#a7b0c4">730 m · NW · Open · closes 23:00</text>
+      <text x="330" y="324" font-size="24" fill="#f5b84c">›</text>
+      <rect x="28" y="356" width="334" height="62" rx="14" fill="#141b2e" stroke="#2a3654"/>
+      <text x="46" y="383" font-weight="650" fill="#eef1f8">4. Carter Road Wines</text>
+      <text x="46" y="405" fill="#a7b0c4">1.1 km · NW · Closed</text>
+      <text x="330" y="398" font-size="24" fill="#f5b84c">›</text>
+      <rect x="28" y="430" width="334" height="62" rx="14" fill="#141b2e" stroke="#2a3654"/>
+      <text x="46" y="457" font-weight="650" fill="#eef1f8">5. Hill Road Bottle Shop</text>
+      <text x="46" y="479" fill="#a7b0c4">660 m · S · Hours unknown</text>
+      <text x="330" y="472" font-size="24" fill="#f5b84c">›</text>
+    </g>
+    <circle cx="195" cy="165" r="10" fill="none" stroke="#f5b84c" stroke-width="3" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.24;0.3;0.4;1" dur="9s" repeatCount="indefinite"/>
+      <animate attributeName="r" values="8;8;26;34;34" keyTimes="0;0.24;0.3;0.4;1" dur="9s" repeatCount="indefinite"/>
+    </circle>
   </g>
-  <circle cx="195" cy="245" r="9" fill="#f5b84c" stroke="#0b0f1a" stroke-width="3"/>
 
-  <!-- Store markers -->
-  <g font-family="system-ui, sans-serif" font-size="15" font-weight="700" text-anchor="middle">
-    <circle cx="202" cy="128" r="17" fill="#f5b84c"/>
-    <text x="202" y="133" fill="#1a1206">1</text>
-    <circle cx="145" cy="142" r="17" fill="#1c2742" stroke="#2a3654"/>
-    <text x="145" y="147" fill="#eef1f8">2</text>
-    <circle cx="240" cy="140" r="17" fill="#1c2742" stroke="#2a3654"/>
-    <text x="240" y="145" fill="#eef1f8">3</text>
-    <circle cx="88" cy="285" r="17" fill="#1c2742" stroke="#2a3654"/>
-    <text x="88" y="290" fill="#eef1f8">4</text>
-    <circle cx="262" cy="345" r="17" fill="#1c2742" stroke="#2a3654"/>
-    <text x="262" y="350" fill="#eef1f8">5</text>
-  </g>
-
-  <!-- Cycling captions -->
-  <g font-family="system-ui, sans-serif" font-size="16" fill="#eef1f8" text-anchor="middle">
-    <text x="195" y="425" opacity="0">1. Jude’s Wines · 320 m · Open · closes 22:00
-      <animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.35;0.5;0.85;1" dur="6s" repeatCount="indefinite"/>
+  <!-- Scene 2: live compass while walking -->
+  <g font-family="system-ui, sans-serif" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.36;0.46;0.92;1" dur="9s" repeatCount="indefinite"/>
+    <text x="32" y="112" font-size="15" font-weight="600" fill="#7dd3fc">← All stores</text>
+    <text x="32" y="142" font-size="21" font-weight="700" fill="#eef1f8">Jude’s Wines</text>
+    <circle cx="195" cy="300" r="128" fill="#141b2e" stroke="#2a3654" stroke-width="2"/>
+    <circle cx="195" cy="300" r="102" fill="none" stroke="#f5b84c" stroke-opacity="0.25"/>
+    <g font-weight="700" text-anchor="middle">
+      <text x="195" y="196" fill="#f5b84c">N</text>
+      <text x="307" y="305" fill="#a7b0c4">E</text>
+      <text x="195" y="410" fill="#a7b0c4">S</text>
+      <text x="83" y="305" fill="#a7b0c4">W</text>
+      <animateTransform attributeName="transform" type="rotate"
+        values="-90 195 300; -90 195 300; 0 195 300; 0 195 300; -90 195 300"
+        keyTimes="0; 0.46; 0.66; 0.92; 1" dur="9s" repeatCount="indefinite"/>
+    </g>
+    <g>
+      <polygon points="195,206 205,300 185,300" fill="#f5b84c"/>
+      <polygon points="195,374 202,300 188,300" fill="#a7b0c4" opacity="0.6"/>
+      <animateTransform attributeName="transform" type="rotate"
+        values="-90 195 300; -90 195 300; 0 195 300; 0 195 300; -90 195 300"
+        keyTimes="0; 0.46; 0.66; 0.92; 1" dur="9s" repeatCount="indefinite"/>
+    </g>
+    <circle cx="195" cy="300" r="9" fill="#f5b84c" stroke="#0b0f1a" stroke-width="3"/>
+    <text x="195" y="468" text-anchor="middle" font-size="22" font-weight="700" fill="#eef1f8" opacity="0">Turn left
+      <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.46;0.52;0.62;1" dur="9s" repeatCount="indefinite"/>
     </text>
-    <text x="195" y="425" opacity="0">2. Next store · 890 m · about 11 min walk
-      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.35;0.5;0.85;1" dur="6s" repeatCount="indefinite"/>
+    <text x="195" y="468" text-anchor="middle" font-size="22" font-weight="700" fill="#eef1f8" opacity="0">Straight ahead
+      <animate attributeName="opacity" values="0;0;0;1;1;0" keyTimes="0;0.6;0.66;0.72;0.86;1" dur="9s" repeatCount="indefinite"/>
     </text>
-    <text x="195" y="458" font-size="13" fill="#a7b0c4">Tap a marker or use the list — then follow the needle.</text>
-    <text x="195" y="488" font-size="12" fill="#a7b0c4">Demo illustration · sample data (Bandra West, Mumbai)</text>
+    <text x="195" y="468" text-anchor="middle" font-size="22" font-weight="700" fill="#eef1f8" opacity="0">🎉 You’ve arrived
+      <animate attributeName="opacity" values="0;0;0;1;0" keyTimes="0;0.86;0.9;0.95;1" dur="9s" repeatCount="indefinite"/>
+    </text>
+    <text x="195" y="498" text-anchor="middle" font-size="16" font-weight="650" fill="#f5b84c" opacity="0">320 m away · updates as you walk
+      <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;0.46;0.52;0.62;1" dur="9s" repeatCount="indefinite"/>
+    </text>
+    <text x="195" y="498" text-anchor="middle" font-size="16" font-weight="650" fill="#f5b84c" opacity="0">90 m away · updates as you walk
+      <animate attributeName="opacity" values="0;0;0;1;0" keyTimes="0;0.66;0.72;0.86;1" dur="9s" repeatCount="indefinite"/>
+    </text>
   </g>
+
+  <text x="195" y="540" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#a7b0c4">Demo illustration · sample data (Bandra West, Mumbai)</text>
 </svg>

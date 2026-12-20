@@ -12,9 +12,13 @@ then `.github/knowledge/ci_cd.md` before touching deployment.
    stores**.
 3. For each store it shows whether it is **open or closed when that
    information is available** (and says so honestly when it is not).
-4. The user picks a store and gets **walking directions** to it.
-5. The UI is built around a **single compass** as the central navigation
-   element.
+4. The user is given a **list of up to five stores** (name, distance,
+   open/closed/unknown, address) and taps one.
+5. Tapping a store opens a **live compass** navigation screen for that
+   store: the needle points toward it relative to the way the phone is
+   facing and moves as the user walks (live GPS + device heading),
+   acting like a GPS arrow, with remaining distance, a plain direction
+   cue, an arrival state, and walking directions below.
 
 That is the whole product. Resist scope creep: no accounts, no social
 features, no catalogue/pricing, no ordering, unless the owner explicitly
@@ -38,6 +42,16 @@ asks. Small, fast, and obvious beats feature-rich here.
   deploys). See `.github/knowledge/ci_cd.md` for the full picture,
   including inconsistencies in Ohmegle that must not be copied.
 
+## Owner-confirmed design
+
+- **List first, then live compass** (owner, 2026-12-21): the results
+  screen is a list of up to five stores with no compass; tapping a
+  store opens a dedicated live-compass screen whose needle moves as
+  the user walks holding their phone (live GPS `watchPosition` +
+  device heading), with remaining distance, direction cue, arrival
+  state, back-to-list, and walking directions on that screen. Do not
+  revert to compass-markers-as-selector.
+
 ## Working defaults taken for the MVP (owner has not confirmed these)
 
 The owner said "let's start development" without choosing among the
@@ -52,12 +66,9 @@ defaults. Treat them as easy to change, not as owner decisions:
    honestly. Google Places remains the long-term alternative.
 2. **Stack:** Vite + vanilla TypeScript frontend, small Node backend
    proxy (`/api/stores`, `/api/route`, `/api/geocode`), nginx + Compose.
-3. **Compass:** both — live needle to the selected store using device
-   orientation when available (iOS permission handled), tap markers or
-   the accessible list to select; north-up when no heading data.
-4. **Location fallback:** manual area search when permission is denied
+3. **Location fallback:** manual area search when permission is denied
    or location is unavailable.
-5. **Search:** up to five stores, 2 km radius widened once to 5 km
+4. **Search:** up to five stores, 2 km radius widened once to 5 km
    (and the UI says so), open first then unknown then closed, nearest
    within each group. Opening hours parsed conservatively — unknown
    when unparseable, never guessed.
@@ -85,12 +96,16 @@ owner makes it, and delete it from this list.
   provider supplies it: name, distance and/or walking time, open/closed
   status, and closing/opening time. If open status is unknown, label it
   unknown — never guess.
-- Walking directions are for the **selected** store. Make the selected
-  state obvious on the compass and in the list.
-- The compass is the centre of the UI, not decoration. It must remain
-  usable with a keyboard, with touch, and when device-orientation data is
-  unavailable. Provide a list equivalent for accessibility; do not make
-  the compass the only way to choose a store.
+- Walking directions are for the **chosen** store, on its compass
+  screen below the compass. Label straight-line remaining distance vs
+  street-route distance honestly; never present one as the other.
+- The store list is the only way to choose a store and must be fully
+  keyboard/screen-reader usable. The compass screen must degrade
+  honestly: north-up labelled dial without heading data, direction
+  from the searched area plus an enable-GPS path without location
+  permission, GPS-accuracy warnings, and no exact-arrival claim on a
+  poor fix. Stop `watchPosition`/orientation listeners and release
+  the wake lock when leaving the compass screen.
 - Handle the empty cases as first-class states: no stores nearby, all
   nearby stores closed, location denied, provider error/rate limit,
   offline. Each gets a clear message and a next action.
@@ -147,7 +162,7 @@ owner makes it, and delete it from this list.
 ├── nginx/nginx.conf           # SPA fallback, /api proxy, geolocation header
 ├── frontend/                  # Vite + TypeScript site (+ its Dockerfile)
 ├── backend/src/               # Node server, store normalisation, providers/
-├── shared/                    # geo math + opening-hours parser (pure, tested)
+├── shared/                    # geo/nav math + opening-hours parser (pure, tested)
 ├── test/                      # node --test, mocked provider, no network
 └── docs/                      # demo.svg (animated demo embedded in README)
 ```
